@@ -1,0 +1,43 @@
+# =============================================================================
+#  /etc/edutech/backup.conf — Configuration du Plan de Reprise d'Activité
+#  Installé par scripts/install-backup.sh (le rôle ajuste BACKUP_COMPONENTS).
+#  Fichier "sourcé" par Bash : syntaxe VAR=valeur, sans espaces autour du "=".
+# =============================================================================
+
+# Composants sauvegardés sur CET hôte :
+#   srv-web   -> "db volumes config"
+#   srv-infra -> "ldap"
+BACKUP_COMPONENTS="db volumes config"
+
+# Emplacement local des archives (daily/ et weekly/)
+BACKUP_DIR=/var/backups/edutech
+
+# Phrase de passe GPG (AES-256). SANS ELLE, LES SAUVEGARDES SONT IRRÉCUPÉRABLES :
+# en conserver une copie hors ligne (gestionnaire de mots de passe de l'équipe).
+GPG_PASSPHRASE_FILE=/etc/edutech/backup.passphrase
+
+# Rétention : 7 quotidiennes + 4 hebdomadaires (copie du dimanche, jour 7)
+RETENTION_DAILY=7
+RETENTION_WEEKLY=4
+WEEKLY_DAY=7
+
+# Refus de démarrer s'il reste moins de cet espace libre (Mo)
+MIN_FREE_MB=1024
+
+# Volumes Docker archivés (copie brute en plus du pg_dump logique)
+DOCKER_VOLUMES="edutech_db_data"
+HELPER_IMAGE=alpine:3.20
+
+# Annuaire OpenLDAP (srv-infra)
+LDAP_DB_DIR=/var/lib/ldap
+
+# Groupe autorisé à LIRE les archives (compte de récupération du bastion)
+BACKUP_GROUP=edutech-backup
+
+# --- Copie hors site (uniquement sur bastion) ---------------------------------
+# Le bastion TIRE les archives (modèle "pull") : un serveur compromis ne peut
+# ni lire ni effacer les copies stockées sur le bastion.
+OFFSITE_DIR=/srv/backups
+OFFSITE_SOURCES="srv-web=edutech-backup@10.10.10.10 srv-infra=edutech-backup@10.10.20.10"
+OFFSITE_SSH_KEY=/etc/edutech/offsite_ed25519
+OFFSITE_RETENTION_DAYS=35
