@@ -1,0 +1,26 @@
+# --- Secrets : NE JAMAIS COMMITER ---
+docker/.env
+docker/secrets/*
+!docker/secrets/.gitkeep
+docker/nginx/certs/*
+!docker/nginx/certs/.gitkeep
+*.key
+*.pem
+*.gpg
+*.passphrase
+
+# --- Sauvegardes et journaux locaux ---
+backups/
+*.log
+*.tar.gz
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+
+# --- Éditeurs / OS ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

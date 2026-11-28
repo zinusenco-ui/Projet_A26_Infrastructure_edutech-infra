@@ -1,0 +1,7 @@
+# Les fichiers sont édités sous Windows mais déployés sur Ubuntu :
+# on force les fins de ligne LF pour éviter les erreurs "bad interpreter: /bin/bash^M".
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary
