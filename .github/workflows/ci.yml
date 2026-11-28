@@ -1,0 +1,64 @@
+# Intégration continue : chaque push / pull request est vérifié automatiquement
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    name: Scripts Bash (shellcheck)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: |
+          find scripts tests docker -name '*.sh' -print0 \
+            | xargs -0 shellcheck --severity=warning --external-sources
+
+  hadolint:
+    name: Dockerfiles (hadolint)
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        dockerfile: [docker/api/Dockerfile, docker/portal/Dockerfile]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: ${{ matrix.dockerfile }}
+          failure-threshold: warning
+
+  compose:
+    name: Docker Compose (config + build)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets factices pour la validation
+        working-directory: docker
+        run: |
+          cp .env.example .env
+          echo ci-only > secrets/db_admin_password.txt
+          echo ci-only > secrets/db_api_password.txt
+      - name: docker compose config
+        working-directory: docker
+        run: docker compose config --quiet
+      - name: docker compose build
+        working-directory: docker
+        run: docker compose build
+
+  secrets:
+    name: Aucun secret commité
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recherche de fichiers sensibles suivis par Git
+        run: |
+          if git ls-files | grep -E '(\.key|\.pem|\.passphrase|docker/\.env|docker/secrets/.+\.txt)$'; then
+            echo "::error::Fichier sensible présent dans le dépôt"
+            exit 1
+          fi
