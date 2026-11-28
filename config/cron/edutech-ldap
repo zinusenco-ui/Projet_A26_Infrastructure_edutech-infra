@@ -1,0 +1,8 @@
+# /etc/cron.d/edutech — srv-infra (installé par scripts/install-backup.sh ldap)
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=""
+
+# m  h  jdm mois jds utilisateur commande
+15   2  *   *    *   root  @REPO_ROOT@/scripts/backup.sh       >> /var/log/edutech/cron.log 2>&1
+0    5  *   *    0   root  @REPO_ROOT@/scripts/test-restore.sh >> /var/log/edutech/cron.log 2>&1

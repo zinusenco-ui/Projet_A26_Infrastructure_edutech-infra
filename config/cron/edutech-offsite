@@ -1,0 +1,8 @@
+# /etc/cron.d/edutech — bastion (installé par scripts/install-backup.sh offsite)
+# Exécuté APRÈS les sauvegardes des serveurs (02h15 et 02h30).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=""
+
+# m  h  jdm mois jds utilisateur commande
+30   3  *   *    *   root  @REPO_ROOT@/scripts/pull-offsite.sh >> /var/log/edutech/cron.log 2>&1

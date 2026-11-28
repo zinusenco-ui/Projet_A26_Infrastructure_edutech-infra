@@ -1,0 +1,11 @@
+# /etc/cron.d/edutech — srv-web (installé par scripts/install-backup.sh web)
+# Les scripts journalisent eux-mêmes dans /var/log/edutech/ et syslog ;
+# cron.log capture en plus toute erreur survenant avant leur démarrage.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=""
+
+# m  h  jdm mois jds utilisateur commande
+30   2  *   *    *   root  @REPO_ROOT@/scripts/backup.sh       >> /var/log/edutech/cron.log 2>&1
+0    4  *   *    *   root  @REPO_ROOT@/scripts/maintenance.sh  >> /var/log/edutech/cron.log 2>&1
+0    5  *   *    0   root  @REPO_ROOT@/scripts/test-restore.sh >> /var/log/edutech/cron.log 2>&1

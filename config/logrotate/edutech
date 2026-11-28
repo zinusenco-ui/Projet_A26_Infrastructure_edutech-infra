@@ -1,0 +1,12 @@
+# /etc/logrotate.d/edutech — rotation des journaux d'audit des scripts EduTech
+/var/log/edutech/*.log {
+    weekly
+    rotate 12
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 root adm
+    dateext
+    su root adm
+}
