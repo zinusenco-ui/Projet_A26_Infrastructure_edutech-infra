@@ -29,9 +29,20 @@ Projet de session — **Administration des réseaux (420-3R4-VL)**, Cégep de Va
 │   ├── portal/             Portail web statique (Dockerfile + HTML/CSS/JS)
 │   ├── api/                API FastAPI (Dockerfile multi-étapes)
 │   └── db/init/            Schéma, données de démo, rôle lecture seule
-├── scripts/                Installation, certificats, secrets (+ sauvegardes au Pilier 4)
-└── tests/                  Scripts de validation automatique
+├── scripts/                Installation, certificats, secrets, sauvegarde/restauration, maintenance
+│   └── lib/common.sh       Journalisation d'audit, gestion d'erreurs, métriques
+├── config/                 backup.conf, tâches cron, logrotate
+├── docs/                   PRA.md (plan de sauvegarde et de restauration)
+├── tests/                  Scripts de validation automatique
+└── .github/workflows/      CI : shellcheck, hadolint, docker compose, détection de secrets
 ```
+
+## Organisation Git
+
+- `main` est protégée : on n'y pousse jamais directement, tout passe par une **pull request** relue par l'autre équipier.
+- Une branche par fonctionnalité : `feature/pilier3-docker`, `feature/pilier4-backups`, `feature/ldap`…
+- Messages de commit au format *Conventional Commits* : `feat(nginx): …`, `fix(backup): …`, `docs: …`.
+- La CI (GitHub Actions) doit être verte avant la fusion.
 
 ---
 
@@ -84,3 +95,29 @@ cd .. && ./tests/test-pilier3.sh           # validation automatique
 
 > ⚠️ Docker insère ses propres règles iptables et **contourne UFW** pour les ports publiés.
 > Le filtrage des ports 80/443 de `srv-web` doit donc se faire sur `gw-fw` (ou via la chaîne `DOCKER-USER`).
+
+---
+
+## Pilier 4 — Automatisation, sauvegardes et PRA
+
+Plan complet (RPO/RTO, scénarios de restauration) : **[docs/PRA.md](docs/PRA.md)**.
+
+| Script | Hôte | Planification | Rôle |
+|---|---|---|---|
+| `backup.sh` | srv-web, srv-infra | 02h30 / 02h15 | Sauvegarde chiffrée AES-256 (BD, volumes, config, LDAP), rotation 7 j / 4 sem. |
+| `pull-offsite.sh` | bastion | 03h30 | Récupère les archives en lecture seule (modèle *pull*) |
+| `maintenance.sh` | srv-web | 04h00 | Disque, conteneurs, nettoyage Docker, certificat, mises à jour |
+| `test-restore.sh` | srv-web, srv-infra | dimanche 05h00 | Restauration réelle dans un conteneur jetable |
+| `restore.sh` | tous | manuel | Restauration après incident, composant par composant |
+
+Tous les scripts : `set -Eeuo pipefail`, `trap` d'erreurs, verrou `flock`, journal d'audit
+`/var/log/edutech/` + syslog (rotation logrotate), métriques Prometheus pour les alertes Grafana.
+
+```bash
+# bastion : génère la clé de récupération et l'affiche
+sudo ./scripts/install-backup.sh offsite
+# srv-web : autorise cette clé en lecture seule et planifie les tâches
+sudo ./scripts/install-backup.sh web "ssh-ed25519 AAAA... edutech-offsite@bastion"
+sudo ./scripts/backup.sh && sudo ./scripts/test-restore.sh
+sudo ./scripts/restore.sh --list
+```
