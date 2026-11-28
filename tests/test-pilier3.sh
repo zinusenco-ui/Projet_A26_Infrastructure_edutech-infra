@@ -45,6 +45,7 @@ check "Nom d'hôte inconnu rejeté à la poignée TLS" \
     "! curl -sk -o /dev/null https://$IP/"
 
 echo "== 3. En-têtes de sécurité =="
+# shellcheck disable=SC2034  # utilisée via eval dans check()
 HEADERS="$(c -D - -o /dev/null https://$PORTAIL/)"
 for h in "strict-transport-security" "content-security-policy" "x-content-type-options: nosniff" \
          "x-frame-options: DENY" "referrer-policy" "permissions-policy"; do
@@ -63,6 +64,7 @@ check "Documentation /docs désactivée (404)" \
     "[[ \$(c -o /dev/null -w '%{http_code}' https://$API/docs) == 404 ]]"
 
 echo "== 5. Limitation de débit =="
+# shellcheck disable=SC2034  # utilisée via eval dans check()
 CODES="$(for _ in $(seq 1 40); do c -o /dev/null -w '%{http_code}\n' https://$API/health; done)"
 check "Rafale de 40 requêtes : réponses 429 obtenues" "grep -q 429 <<< \"\$CODES\""
 
