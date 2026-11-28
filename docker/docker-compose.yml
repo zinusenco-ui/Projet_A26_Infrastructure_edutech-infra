@@ -1,0 +1,206 @@
+# =============================================================================
+#  EduTech Campus — Pile applicative multi-tiers (Pilier 3)
+#  Hôte : srv-web (DMZ 10.10.10.10)
+#
+#  Flux autorisés (cloisonnement par réseaux bridge) :
+#
+#     Internet/LAN ──443/80──► nginx ──front_net──► portal
+#                                 └────app_net────► api ──db_net──► db
+#
+#   - front_net : bridge standard (seul réseau permettant la publication de ports)
+#   - app_net   : bridge INTERNAL (aucune sortie Internet, nginx <-> api seulement)
+#   - db_net    : bridge INTERNAL (api <-> db seulement ; nginx ne voit PAS la BD)
+#
+#  Lancement : cd docker && docker compose up -d --build
+# =============================================================================
+
+name: edutech
+
+# --- Bloc de durcissement commun (ancre YAML réutilisée par chaque service) ---
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true        # empêche toute élévation via setuid/setgid
+  cap_drop:
+    - ALL                           # aucune capability Linux par défaut
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"               # rotation des journaux des conteneurs
+      max-file: "3"
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Reverse proxy frontal : TLS, HTTP/2, rate limiting, en-têtes de sécurité
+  # Image "unprivileged" : nginx tourne en UID 101, écoute 8080/8443 (pas de root)
+  # ---------------------------------------------------------------------------
+  nginx:
+    <<: *hardening
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    ports:
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    environment:
+      TZ: ${TZ:-America/Toronto}
+    networks:
+      - front_net
+      - app_net
+    depends_on:
+      portal:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 128M
+
+  # ---------------------------------------------------------------------------
+  # Portail web éducatif (fichiers statiques servis par nginx non-root)
+  # ---------------------------------------------------------------------------
+  portal:
+    <<: *hardening
+    build: ./portal
+    image: edutech/portal:1.0
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    networks:
+      - front_net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+
+  # ---------------------------------------------------------------------------
+  # API backend FastAPI (Python 3.12, utilisateur UID 10001)
+  # ---------------------------------------------------------------------------
+  api:
+    <<: *hardening
+    build: ./api
+    image: edutech/api:1.0
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      TZ: ${TZ:-America/Toronto}
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:?POSTGRES_DB manquant dans .env}
+      DB_USER: ${API_DB_USER:?API_DB_USER manquant dans .env}
+      DB_PASSWORD_FILE: /run/secrets/db_api_password
+    secrets:
+      - db_api_password
+    networks:
+      - app_net
+      - db_net
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+
+  # ---------------------------------------------------------------------------
+  # Base de données relationnelle persistante (PostgreSQL 16)
+  # ---------------------------------------------------------------------------
+  db:
+    <<: *hardening
+    image: postgres:16-alpine
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    # L'entrypoint officiel a besoin de ces capabilities minimales
+    # (chown du répertoire de données puis bascule vers l'utilisateur postgres).
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    environment:
+      TZ: ${TZ:-America/Toronto}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB manquant dans .env}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER manquant dans .env}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      API_DB_USER: ${API_DB_USER}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    secrets:
+      - db_admin_password
+      - db_api_password
+    volumes:
+      - db_data:/var/lib/postgresql/data          # volume persistant (sauvegardé par le Pilier 4)
+      - ./db/init:/docker-entrypoint-initdb.d:ro  # schéma + données + rôles (1er démarrage seulement)
+    shm_size: 128mb
+    networks:
+      - db_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+
+# --- Réseaux virtuels isolés ---------------------------------------------------
+networks:
+  front_net:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-edu-front
+    ipam:
+      config:
+        - subnet: 172.20.1.0/24
+  app_net:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: br-edu-app
+    ipam:
+      config:
+        - subnet: 172.20.2.0/24
+  db_net:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: br-edu-db
+    ipam:
+      config:
+        - subnet: 172.20.3.0/24
+
+# --- Volumes persistants ---------------------------------------------------------
+volumes:
+  db_data:
+    name: edutech_db_data
+
+# --- Secrets (fichiers générés par scripts/init-secrets.sh, jamais commités) -----
+secrets:
+  db_admin_password:
+    file: ./secrets/db_admin_password.txt
+  db_api_password:
+    file: ./secrets/db_api_password.txt
