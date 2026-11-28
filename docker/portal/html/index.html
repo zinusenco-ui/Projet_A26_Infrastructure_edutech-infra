@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EduTech Campus — Portail</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/favicon.svg" alt="" width="28" height="28">
+      <span>EduTech Campus</span>
+    </div>
+    <span id="api-status" class="status status--pending">Vérification de l'API…</span>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1>Portail d'apprentissage interactif</h1>
+      <p>Catalogue des cours du réseau collégial, servi par une pile conteneurisée
+         sécurisée (Nginx TLS → FastAPI → PostgreSQL).</p>
+    </section>
+
+    <section class="stats" aria-label="Statistiques">
+      <div class="stat"><span id="stat-cours">–</span><small>cours</small></div>
+      <div class="stat"><span id="stat-programmes">–</span><small>programmes</small></div>
+      <div class="stat"><span id="stat-heures">–</span><small>heures de formation</small></div>
+    </section>
+
+    <section>
+      <h2>Catalogue des cours</h2>
+      <p id="error" class="error" hidden></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Code</th><th>Titre</th><th>Programme</th><th>Enseignant</th><th>Heures</th></tr>
+          </thead>
+          <tbody id="courses"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Servi par l'instance API <code id="api-host">?</code> · Cégep de Valleyfield — 420-3R4-VL
+  </footer>
+</body>
+</html>
